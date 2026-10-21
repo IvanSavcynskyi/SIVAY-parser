@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# Дані / CSV виходи
+companies_csv/
+*.csv
+
+# Секрети (на всяк випадок)
+.env
+*.env
+secrets.txt
+
+# IDE
+.vscode/
+.idea/
+
+# macOS
+.DS_Store

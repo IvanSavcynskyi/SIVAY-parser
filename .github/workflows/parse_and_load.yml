@@ -1,0 +1,36 @@
+name: Parse & Load to PostgreSQL
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:   # дозволяє запускати вручну з GitHub UI
+
+jobs:
+  parse-and-load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360   # максимум 6 годин (скрипт може йти довго)
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run parser and save to DB
+        env:
+          DB_HOST:    ${{ secrets.DB_HOST }}
+          DB_PORT:    ${{ secrets.DB_PORT }}
+          DB_NAME:    ${{ secrets.DB_NAME }}
+          DB_USER:    ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_SSLMODE: ${{ secrets.DB_SSLMODE }}
+        run: python оо.py

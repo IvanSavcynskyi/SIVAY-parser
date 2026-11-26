@@ -59,26 +59,55 @@ def get_db_connection():
     return psycopg2.connect(**DB_CONFIG)
 
 
+# Старі (транслітеровані) назви колонок → нові англійські
+COLUMN_RENAMES = {
+    "data":          "trade_date",
+    "chas":          "trade_time",
+    "pidpryiemstvo": "company",
+    "kultura":       "crop",
+    "typ_bazysu":    "basis_type",
+    "tsina_vyrobn":  "price_producer",
+    "tsina_posered": "price_intermediary",
+    "tsina_nepdat":  "price_non_vat_payer",
+    "oblast":        "region",
+}
+
+
 def ensure_table_exists(conn):
-    """Створює таблицю crop_agrotender, якщо вона ще не існує."""
+    """Створює таблицю crop_agrotender, якщо вона ще не існує,
+    і перейменовує старі колонки на англійські, якщо таблиця вже була."""
     ddl = f"""
     CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
-        id              SERIAL PRIMARY KEY,
-        data            DATE,
-        chas            TEXT,
-        pidpryiemstvo   TEXT,
-        kultura         TEXT,
-        typ_bazysu      TEXT,
-        tsina_vyrobn    TEXT,
-        tsina_posered   TEXT,
-        tsina_nepdat    TEXT,
-        oblast          TEXT,
-        transport       TEXT,
-        inserted_at     TIMESTAMPTZ DEFAULT NOW()
+        id                  SERIAL PRIMARY KEY,
+        trade_date          DATE,
+        trade_time          TEXT,
+        company             TEXT,
+        crop                TEXT,
+        basis_type          TEXT,
+        price_producer      TEXT,
+        price_intermediary  TEXT,
+        price_non_vat_payer TEXT,
+        region              TEXT,
+        transport           TEXT,
+        inserted_at         TIMESTAMPTZ DEFAULT NOW()
     );
     """
     with conn.cursor() as cur:
         cur.execute(ddl)
+        cur.execute(
+            """
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema = current_schema() AND table_name = %s
+            """,
+            (TABLE_NAME,),
+        )
+        existing = {row[0] for row in cur.fetchall()}
+        for old, new in COLUMN_RENAMES.items():
+            if old in existing and new not in existing:
+                cur.execute(
+                    f'ALTER TABLE {TABLE_NAME} RENAME COLUMN "{old}" TO "{new}"'
+                )
+                print(f"  ↳ колонку '{old}' перейменовано на '{new}'")
     conn.commit()
     print(f"✓ Таблиця '{TABLE_NAME}' перевірена / створена.")
 
@@ -90,23 +119,24 @@ def insert_rows(conn, rows: list[dict]):
 
     sql = f"""
         INSERT INTO {TABLE_NAME}
-            (data, chas, pidpryiemstvo, kultura, typ_bazysu,
-             tsina_vyrobn, tsina_posered, tsina_nepdat, oblast, transport)
+            (trade_date, trade_time, company, crop, basis_type,
+             price_producer, price_intermediary, price_non_vat_payer,
+             region, transport)
         VALUES %s
         ON CONFLICT DO NOTHING
     """
     values = [
         (
-            r["Дата"],
-            r["Час"],
-            r["Підприємство"],
-            r["Культура"],
-            r["Тип базису"],
-            r["Виробники (грн/т)"],
-            r["Посередники (грн/т)"],
-            r["Неплатники ПДВ (грн/т)"],
-            r["Область"],
-            r["Транспорт"],
+            r["trade_date"],
+            r["trade_time"],
+            r["company"],
+            r["crop"],
+            r["basis_type"],
+            r["price_producer"],
+            r["price_intermediary"],
+            r["price_non_vat_payer"],
+            r["region"],
+            r["transport"],
         )
         for r in rows
     ]
@@ -178,16 +208,16 @@ def parse_html_response(
 
             records.append(
                 {
-                    "Дата": current_date_str,
-                    "Час": current_time_str,
-                    "Підприємство": company_name,
-                    "Культура": culture,
-                    "Тип базису": loc_type,
-                    "Виробники (грн/т)": clean_price(price_prod),
-                    "Посередники (грн/т)": clean_price(price_brok),
-                    "Неплатники ПДВ (грн/т)": clean_price(price_nvat),
-                    "Область": region,
-                    "Транспорт": transport,
+                    "trade_date": current_date_str,
+                    "trade_time": current_time_str,
+                    "company": company_name,
+                    "crop": culture,
+                    "basis_type": loc_type,
+                    "price_producer": clean_price(price_prod),
+                    "price_intermediary": clean_price(price_brok),
+                    "price_non_vat_payer": clean_price(price_nvat),
+                    "region": region,
+                    "transport": transport,
                 }
             )
 

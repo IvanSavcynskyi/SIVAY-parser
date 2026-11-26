@@ -46,19 +46,21 @@ python оо.py
 
 ```sql
 CREATE TABLE IF NOT EXISTS crop_agrotender (
-    id              SERIAL PRIMARY KEY,
-    data            DATE,
-    chas            TEXT,
-    pidpryiemstvo   TEXT,
-    kultura         TEXT,
-    typ_bazysu      TEXT,
-    tsina_vyrobn    TEXT,
-    tsina_posered   TEXT,
-    tsina_nepdat    TEXT,
-    oblast          TEXT,
-    transport       TEXT,
-    inserted_at     TIMESTAMPTZ DEFAULT NOW()
+    id                  SERIAL PRIMARY KEY,
+    trade_date          DATE,         -- дата торгів
+    trade_time          TEXT,         -- час оновлення цін
+    company             TEXT,         -- підприємство
+    crop                TEXT,         -- культура
+    basis_type          TEXT,         -- тип базису
+    price_producer      TEXT,         -- ціна для виробників, грн/т
+    price_intermediary  TEXT,         -- ціна для посередників, грн/т
+    price_non_vat_payer TEXT,         -- ціна для неплатників ПДВ, грн/т
+    region              TEXT,         -- область
+    transport           TEXT,         -- транспорт
+    inserted_at         TIMESTAMPTZ DEFAULT NOW()
 );
 ```
+
+Якщо таблиця вже існує зі старими (транслітерованими) назвами колонок, скрипт **автоматично перейменує** їх при запуску.
 
 Таблиця створюється **автоматично** при першому запуску скрипту.

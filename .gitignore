@@ -26,3 +26,6 @@ secrets.txt
 
 # macOS
 .DS_Store
+
+# Staging-файли пайплайна
+staging/

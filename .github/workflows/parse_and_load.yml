@@ -1,16 +1,27 @@
 name: Parse & Load to PostgreSQL
 
 on:
-  push:
-    branches:
-      - main
-      - master
-  workflow_dispatch:   # дозволяє запускати вручну з GitHub UI
+  # Щодня ввечері (UTC; ≈ 21:00–22:00 за Києвом) — на той час на сайті вже
+  # фінальний зріз цін за день.
+  schedule:
+    - cron: "0 19 * * *"
+  # Ручний запуск; from_date — для разового бекфілу (YYYY-MM-DD).
+  workflow_dispatch:
+    inputs:
+      from_date:
+        description: "Бекфіл з дати (YYYY-MM-DD). Порожньо = звичайний інкрементальний запуск"
+        required: false
+        default: ""
+
+# Два запуски одночасно не потрібні (щоб не змагались за БД)
+concurrency:
+  group: parse-and-load
+  cancel-in-progress: false
 
 jobs:
   parse-and-load:
     runs-on: ubuntu-latest
-    timeout-minutes: 360   # максимум 6 годин (скрипт може йти довго)
+    timeout-minutes: 120
 
     steps:
       - name: Checkout repository
@@ -25,12 +36,23 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Run parser and save to DB
+      - name: Run pipeline (extract -> staging -> validate -> load)
         env:
-          DB_HOST:    ${{ secrets.DB_HOST }}
-          DB_PORT:    ${{ secrets.DB_PORT }}
-          DB_NAME:    ${{ secrets.DB_NAME }}
-          DB_USER:    ${{ secrets.DB_USER }}
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           DB_SSLMODE: ${{ secrets.DB_SSLMODE }}
-        run: python оо.py
+          FROM_DATE: ${{ github.event.inputs.from_date }}
+        run: python pipeline.py ${FROM_DATE:+--from "$FROM_DATE"}
+
+      # Зібрані дані (staging) лишаємо на 7 днів — для розбору, якщо щось пішло не так
+      - name: Upload staging files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging
+          path: staging/
+          if-no-files-found: ignore
+          retention-days: 7

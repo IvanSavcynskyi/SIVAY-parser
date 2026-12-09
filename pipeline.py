@@ -10,8 +10,10 @@
 Разовий бекфіл:  python pipeline.py --from 2023-01-01
 Без запису в БД: python pipeline.py --from 2026-06-09 --to 2026-06-16 --no-load
 
-Код виходу != 0, якщо хоча б одна дата не завантажилась або впала перевірка —
-щоб CI показував червоний, а не мовчки "успіх".
+Дата, яку не вдалось отримати/перевірити (500, порожня відповідь тощо) —
+пропускається з попередженням, це не помилка: прогін іде далі й завершується
+успішно. Код виходу != 0 лише при реальних проблемах: не вдалось завантажити в
+БД, або НЕ вдалась жодна дата взагалі (схоже на зміну сайту/блокування).
 """
 from __future__ import annotations
 
@@ -178,11 +180,13 @@ def fetch_day(session: requests.Session, day: date) -> tuple[str, list[dict]]:
     return "ok", rows
 
 
-def extract(days: list[date]) -> tuple[list[dict], dict[date, str]]:
+def extract(days: list[date]) -> tuple[list[dict], dict[date, str], int]:
+    """Повертає (рядки, пропущені_дати, кількість_днів_без_торгів)."""
     session = requests.Session()
     session.headers.update(HEADERS)
     rows: list[dict] = []
     failed: dict[date, str] = {}
+    no_trades = 0
     for i, day in enumerate(days, 1):
         print(f"[{day:%d.%m.%Y}] ({i}/{len(days)}) ", end="", flush=True)
         try:
@@ -193,12 +197,13 @@ def extract(days: list[date]) -> tuple[list[dict], dict[date, str]]:
             rows.extend(day_rows)
             print(f"✓ {day_rows[0]['trade_time']}, рядків: {len(day_rows)}")
         elif status == "no_trades":
+            no_trades += 1
             print("○ торгів не було")
         else:
             failed[day] = status
             print(f"✗ {status}")
         time.sleep(PAUSE_BETWEEN_DAYS)
-    return rows, failed
+    return rows, failed, no_trades
 
 
 # ==========================================
@@ -407,7 +412,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(f"Вікно: {start} … {args.end}; у БД вже є {len(days) - len(todo)} дн., до завантаження {len(todo)}.\n")
 
     # --- extract -> staging ---
-    rows, failed = extract(todo)
+    rows, failed, no_trades = extract(todo)
     label = datetime.now().strftime("%Y%m%d_%H%M%S")
     staging_path = write_staging(rows, label)
     if staging_path:
@@ -431,10 +436,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"\n--no-load: валідних рядків {len(clean)}, у БД нічого не писали.")
 
     if failed:
-        print("\n✗ НЕ завантажено (наступний запуск спробує ще раз, якщо дата у вікні):")
+        print("\n⚠ Пропущено дат (даних немає або сайт не віддав) — це не помилка:")
         for d, why in sorted(failed.items()):
             print(f"   {d:%d.%m.%Y}  {why}")
-        return 1
+        # Єдиний випадок, коли пропуски — проблема: не вийшло ВЗАГАЛІ нічого
+        # (ні даних, ні "торгів не було"). Це схоже на зміну сайту чи блокування.
+        if not clean and no_trades == 0:
+            print("\n✗ Не вдалось отримати жодної дати — схоже на системну проблему.")
+            return 1
     return 0
 
 
